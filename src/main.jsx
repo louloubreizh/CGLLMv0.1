@@ -36,11 +36,11 @@ function Application() {
   return (
     <main>
       <header>
-        <h1>Drift <span>RCK</span></h1>
+        <h1>CGLLMv0.1</h1>
         <button type="button" onClick={agrandir}>Plein écran</button>
       </header>
       <div className="jeu">
-        <iframe ref={cadre} src={lecteur} title="Drift RCK, jeu Unity WebGL"
+        <iframe ref={cadre} src={lecteur} title="CGLLMv0.1, jeu Unity WebGL"
           onLoad={adapterLecteur} allow="autoplay; fullscreen; gamepad" allowFullScreen />
       </div>
       {erreur && <p role="status">{erreur}</p>}

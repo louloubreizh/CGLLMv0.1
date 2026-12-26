@@ -1,4 +1,4 @@
-name: Déployer le jeu
+name: Déployer CGLLMv0.1
 
 on:
   push:
