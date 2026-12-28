@@ -6,6 +6,8 @@ Jeu de drift Unity WebGL avec une page d’accueil React. L’engrenage ouvre le
 
 ## Lancer le site
 
+La démo propose quatre voitures, des commandes ZQSD, une mini-carte GPS à cinq niveaux de zoom et un menu Affichage pour régler la distance, le ciel, la route et les détails de végétation. Installez Git LFS et exécutez `git lfs pull` après le clonage pour récupérer les données du jeu.
+
 Sous Windows, le raccourci **Lancer le serveur React** dans `BuildageWEBGL` prépare la version de production de React à partir du dernier export Unity de ce dossier. Le serveur écoute sur `http://127.0.0.1:4173/CGLLMv0.1/` pour reproduire le sous-chemin de GitHub Pages. Le raccourci **Arrêter le serveur React** ferme le processus de prévisualisation.
 
 Le lancement utilise Node.js 22 et npm. Il installe les dépendances si nécessaire et prépare le site dans `Web/dist`. Les fichiers Unity du dossier `BuildageWEBGL` servent de source à chaque démarrage.
