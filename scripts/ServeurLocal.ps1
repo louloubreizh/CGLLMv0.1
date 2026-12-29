@@ -63,7 +63,7 @@ try {
     Push-Location -LiteralPath $web
     try {
         $env:Path = "$(Split-Path -Parent $node);$ancienPath"
-        $env:RCK_UNITY_BUILD = (Resolve-Path -LiteralPath (Join-Path $web '../BuildageWEBGL')).Path
+        $env:RCK_UNITY_BUILD = (Resolve-Path -LiteralPath (Join-Path $web 'Buildation')).Path
         $empreinte = (Get-FileHash -LiteralPath 'package-lock.json').Hash
         $fichierEmpreinte = Join-Path $etat 'dependances.sha256'
         if (!(Test-Path -LiteralPath $vite) -or !(Test-Path -LiteralPath $fichierEmpreinte) -or

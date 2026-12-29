@@ -1,0 +1,170 @@
+﻿<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <title>CGLLMv0.1 · Drift</title>
+  <link rel="icon" href="TemplateData/favicon.ico">
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.45 system-ui, sans-serif;
+      color: #f0f3f5;
+      background: #111418;
+      --accent: #a7f2cf;
+      --muted: #a9b4bd;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; }
+    button { font: inherit; }
+    .lecteur {
+      inline-size: min(100%, 1500px);
+      margin-inline: auto;
+      height: 100vh;
+      height: 100dvh;
+      padding: clamp(12px, 2.5vw, 32px);
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 14px;
+    }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: clamp(18px, 3vw, 25px); letter-spacing: -.045em; font-weight: 720; }
+    .action {
+      border: 1px solid #3c4851;
+      border-radius: 9px;
+      background: #202831;
+      color: #f0f3f5;
+      padding: 7px 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .action:hover { border-color: var(--accent); }
+    .action:disabled { opacity: .46; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .scene { position: relative; min-height: 0; border-radius: 16px; border: 1px solid #323b43; background: #090c10; overflow: hidden; }
+    .scene:fullscreen { border: 0; border-radius: 0; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    canvas:focus-visible { outline-offset: -3px; }
+    .attente {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(ellipse at 50% 35%, #202c33, #10151a 68%);
+    }
+    .attente[hidden], [hidden] { display: none; }
+    .chargement { width: min(100%, 340px); }
+    .libelle { margin: 0; font-size: 19px; font-weight: 650; }
+    .metre { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    progress { width: 100%; height: 7px; accent-color: var(--accent); }
+    output { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.5em; text-align: right; }
+    .message { color: var(--muted); overflow-wrap: anywhere; }
+    #notification {
+      position: absolute;
+      max-width: calc(100% - 24px);
+      top: 12px;
+      left: 12px;
+      margin: 0;
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: #172027;
+      color: #f0f3f5;
+      pointer-events: none;
+    }
+    @media (max-width: 600px) {
+      .lecteur { padding: 10px; gap: 10px; }
+      .scene { border-radius: 10px; }
+      .action { padding-inline: 9px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="lecteur">
+    <header>
+      <h1>CGLLMv0.1</h1>
+      <button class="action" id="plein-ecran" type="button" disabled>Plein écran</button>
+    </header>
+    <div class="scene" id="scene">
+      <canvas id="unity-canvas" width="960" height="600" tabindex="0" aria-label="Jeu de drift"></canvas>
+      <div class="attente" id="attente">
+        <div class="chargement">
+          <p class="libelle" id="etat" role="status">Chargement du circuit</p>
+          <div class="metre" id="metre">
+            <progress id="progression" max="1" value="0" aria-label="Chargement du jeu"></progress>
+            <output id="pourcentage" aria-hidden="true">0 %</output>
+          </div>
+          <p class="message" id="erreur" hidden></p>
+          <button class="action" id="reessayer" type="button" hidden>Réessayer</button>
+        </div>
+      </div>
+      <p id="notification" role="status" hidden></p>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("unity-canvas");
+    const attente = document.getElementById("attente");
+    const pleinEcran = document.getElementById("plein-ecran");
+    const scene = document.getElementById("scene");
+    const notification = document.getElementById("notification");
+    let minuterie;
+
+    function signaler(message) {
+      notification.textContent = String(message);
+      notification.hidden = false;
+      clearTimeout(minuterie);
+      minuterie = setTimeout(() => { notification.hidden = true; }, 6500);
+    }
+
+    function echec(message) {
+      document.getElementById("etat").textContent = "Le jeu n’a pas pu démarrer";
+      document.getElementById("metre").hidden = true;
+      const erreur = document.getElementById("erreur");
+      erreur.textContent = String(message);
+      erreur.hidden = false;
+      document.getElementById("reessayer").hidden = false;
+    }
+
+    pleinEcran.addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await scene.requestFullscreen();
+        canvas.focus({ preventScroll: true });
+      } catch {
+        signaler("Le plein écran est indisponible sur cet appareil.");
+      }
+    });
+    canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
+    document.getElementById("reessayer").addEventListener("click", () => location.reload());
+
+    const buildUrl = "Build";
+    const script = document.createElement("script");
+    script.src = buildUrl + "/Buildation.loader.js";
+    const config = {
+      dataUrl: buildUrl + "/Buildation.data.unityweb",
+      frameworkUrl: buildUrl + "/Buildation.framework.js.unityweb",
+      codeUrl: buildUrl + "/Buildation.wasm.unityweb",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "LLM",
+      productName: "CGLLMv0.1",
+      productVersion: "0.1",
+      devicePixelRatio: 1,
+      showBanner: (message, type) => { if (type !== "warning") signaler(message); }
+    };
+
+    script.onerror = () => echec("Le fichier de démarrage Unity est introuvable.");
+    script.onload = () => {
+      createUnityInstance(canvas, config, (valeur) => {
+        document.getElementById("progression").value = valeur;
+        document.getElementById("pourcentage").textContent = Math.round(valeur * 100) + " %";
+      }).then(() => {
+        attente.hidden = true;
+        pleinEcran.disabled = !document.fullscreenEnabled;
+      }).catch(echec);
+    };
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>
