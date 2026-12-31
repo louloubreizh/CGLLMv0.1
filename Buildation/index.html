@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
@@ -40,6 +40,11 @@
       white-space: nowrap;
     }
     .action:hover { border-color: var(--accent); }
+    #restaurer { margin-left: auto; }
+    dialog { width: min(420px, 92vw); border: 1px solid #46565e; border-radius: 16px; background: #172027; color: inherit; padding: 24px; }
+    dialog::backdrop { background: #05090dcc; }
+    dialog p { color: var(--muted); }
+    #confirmer { background: var(--accent); color: #10251c; font-weight: 650; }
     .action:disabled { opacity: .46; cursor: default; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     .scene { position: relative; min-height: 0; border-radius: 16px; border: 1px solid #323b43; background: #090c10; overflow: hidden; }
@@ -74,6 +79,8 @@
       pointer-events: none;
     }
     @media (max-width: 600px) {
+      header { flex-wrap: wrap; gap: 6px; }
+      #restaurer { margin-left: 0; }
       .lecteur { padding: 10px; gap: 10px; }
       .scene { border-radius: 10px; }
       .action { padding-inline: 9px; }
@@ -84,6 +91,7 @@
   <main class="lecteur">
     <header>
       <h1>CGLLMv0.1</h1>
+      <button class="action" id="restaurer" type="button">Réinitialiser l’affichage</button>
       <button class="action" id="plein-ecran" type="button" disabled>Plein écran</button>
     </header>
     <div class="scene" id="scene">
@@ -100,6 +108,13 @@
         </div>
       </div>
       <p id="notification" role="status" hidden></p>
+      <dialog id="secours" aria-labelledby="titre-secours" aria-describedby="motif-secours">
+        <h2 class="libelle" id="titre-secours">Réinitialiser l’affichage ?</h2>
+        <p id="motif-secours"></p>
+        <p>Le jeu redémarrera en vue Très proche (150 m), végétation et brouillard désactivés, avec le ciel, la route et l’océan par défaut. Vos commandes et scores seront conservés.</p>
+        <button class="action" id="confirmer" type="button">Restaurer et relancer</button>
+        <button class="action" id="annuler" type="button">Annuler</button>
+      </dialog>
     </div>
   </main>
 
@@ -110,6 +125,83 @@
     const scene = document.getElementById("scene");
     const notification = document.getElementById("notification");
     let minuterie;
+    const secours = document.getElementById("secours");
+    const cleSecours = "CGLLM.affichage.secours";
+    const cleSession = "CGLLM.affichage.session";
+    const cleEssai = "CGLLM.affichage.essai";
+    function lire(stockage, cle) {
+      try { return window[stockage].getItem(cle); } catch { return null; }
+    }
+    function ecrire(stockage, cle, valeur) {
+      try {
+        if (valeur === null) window[stockage].removeItem(cle);
+        else window[stockage].setItem(cle, valeur);
+      } catch { /* Le lien de récupération fonctionne aussi sans stockage. */ }
+    }
+    const adresse = new URL(location.href);
+    const reprise = adresse.searchParams.has("affichageMinimal");
+    const interrompu = lire("sessionStorage", cleSession) !== null ||
+      Number(lire("localStorage", cleEssai)) > Date.now();
+    window.jeuSecoursAffichage = reprise || interrompu || lire("localStorage", cleSecours) === "1";
+    let incident = false;
+    let profil = 0;
+    function suivreProfil() {
+      ecrire("sessionStorage", cleSession, profil > 0 ? String(profil) : null);
+      // Une fermeture brutale du processus Edge peut aussi supprimer la session de l’onglet.
+      ecrire("localStorage", cleEssai, profil >= 3 ? String(Date.now() + 120000) : null);
+    }
+    window.jeuProfilVue = niveau => {
+      profil = niveau;
+      suivreProfil();
+      if (window.jeuSecoursAffichage && niveau === 0) {
+        window.jeuSecoursAffichage = false;
+        ecrire("localStorage", cleSecours, null);
+        adresse.searchParams.delete("affichageMinimal");
+        history.replaceState(null, "", adresse.href);
+        signaler("Affichage restauré en mode Très proche.");
+      }
+    };
+    window.addEventListener("pagehide", () => {
+      ecrire("sessionStorage", cleSession, null);
+      ecrire("localStorage", cleEssai, null);
+    });
+    window.addEventListener("pageshow", evenement => { if (evenement.persisted) suivreProfil(); });
+
+    function proposerSecours(titre, motif) {
+      document.getElementById("titre-secours").textContent = titre;
+      document.getElementById("motif-secours").textContent = motif;
+      document.getElementById("annuler").hidden = incident;
+      if (!secours.open) secours.showModal();
+    }
+    function panneAffichage(message) {
+      if (incident) return;
+      incident = true;
+      console.error("Interruption du rendu Unity", message);
+      ecrire("localStorage", cleSecours, "1");
+      proposerSecours("Affichage interrompu", "Le rendu s’est arrêté. Les réglages graphiques seront restaurés au prochain lancement.");
+    }
+    function erreurGraphique(message) {
+      const texte = String(message);
+      if (/out of memory|memory access out of bounds|cannot enlarge memory|allocation failed|context lost|webglcontextlost|gpu process|GL_OUT_OF_MEMORY|could not allocate|unable to grow|array buffer allocation|abort(?:ed)?\(OOM\)|memory\.grow.*failed/i.test(texte)) return true;
+      // Un arrêt WebAssembly n’identifie pas à lui seul la cause de la panne.
+      return profil > 0 && /RuntimeError:\s*(?:unreachable|table index is out of bounds)/i.test(texte);
+    }
+    canvas.addEventListener("webglcontextlost", () => panneAffichage("Contexte WebGL perdu"));
+    window.addEventListener("error", evenement => {
+      if (erreurGraphique(evenement.message)) panneAffichage(evenement.message);
+    });
+    window.addEventListener("unhandledrejection", evenement => {
+      if (erreurGraphique(evenement.reason)) panneAffichage(evenement.reason);
+    });
+    document.getElementById("restaurer").onclick = () =>
+      proposerSecours("Réinitialiser l’affichage ?", "Seuls les paramètres graphiques seront réinitialisés.");
+    document.getElementById("annuler").onclick = () => secours.close();
+    secours.addEventListener("cancel", evenement => { if (incident) evenement.preventDefault(); });
+    document.getElementById("confirmer").onclick = () => {
+      ecrire("localStorage", cleSecours, "1");
+      adresse.searchParams.set("affichageMinimal", "1");
+      location.replace(adresse.href);
+    };
 
     function signaler(message) {
       notification.textContent = String(message);
@@ -119,6 +211,8 @@
     }
 
     function echec(message) {
+      if (erreurGraphique(message)) return panneAffichage(message);
+      attente.hidden = false;
       document.getElementById("etat").textContent = "Le jeu n’a pas pu démarrer";
       document.getElementById("metre").hidden = true;
       const erreur = document.getElementById("erreur");
@@ -151,7 +245,15 @@
       productName: "CGLLMv0.1",
       productVersion: "0.1",
       devicePixelRatio: 1,
-      showBanner: (message, type) => { if (type !== "warning") signaler(message); }
+      errorHandler: message => {
+        if (!erreurGraphique(message)) return false;
+        panneAffichage(message);
+        return true;
+      },
+      showBanner: (message, type) => {
+        if (type === "error" && erreurGraphique(message)) panneAffichage(message);
+        else if (type !== "warning") signaler(message);
+      }
     };
 
     script.onerror = () => echec("Le fichier de démarrage Unity est introuvable.");
@@ -164,7 +266,12 @@
         pleinEcran.disabled = !document.fullscreenEnabled;
       }).catch(echec);
     };
-    document.body.appendChild(script);
+    if (interrompu && !reprise) {
+      incident = true;
+      proposerSecours("Session interrompue", "La session précédente s’est arrêtée brutalement. Le profil graphique peut être en cause.");
+    } else {
+      document.body.appendChild(script);
+    }
   </script>
 </body>
 </html>
